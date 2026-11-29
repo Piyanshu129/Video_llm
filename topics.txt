@@ -1,0 +1,30 @@
+# One topic per line. Used when you don't send a topic on Telegram that day.
+# Also used to fill in "Day N+1 tomorrow: ..." at the end of each video.
+AI vs ML vs Deep Learning
+Supervised vs Unsupervised Learning
+What is a Model in Machine Learning
+Training Data vs Test Data
+Overfitting and Underfitting
+Features and Labels
+Loss Function
+Linear Regression
+Gradient Descent
+Learning Rate
+Logistic Regression
+Decision Trees
+K-Nearest Neighbors
+K-Means Clustering
+The Perceptron (a single neuron)
+Activation Functions
+Forward Pass in a Neural Network
+Backpropagation
+Epochs, Batches and Iterations
+Vanishing Gradients
+Convolutional Neural Networks
+Word Embeddings
+Tokens and Tokenization
+Attention Mechanism
+Transformers
+How LLMs Predict the Next Word
+Retrieval-Augmented Generation (RAG)
+Fine-tuning vs Prompting

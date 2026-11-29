@@ -1,0 +1,6 @@
+output/
+__pycache__/
+.env
+theme_previews/
+*.mp3
+!assets/music.mp3

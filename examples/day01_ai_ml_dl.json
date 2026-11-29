@@ -1,0 +1,27 @@
+{
+  "title": "AI vs ML vs Deep Learning",
+  "youtube_title": "Day 1: AI vs ML vs Deep Learning in 60 sec",
+  "instagram_caption": "Day 1 of learning AI from scratch!\nAI, ML and Deep Learning are NOT the same thing.\nThey fit inside each other like Russian dolls.\nWhich one did you think ChatGPT was?",
+  "hashtags": ["#artificialintelligence", "#machinelearning", "#deeplearning", "#learnai", "#datascience"],
+  "scenes": [
+    {"voice": "AI, machine learning, deep learning. People use them like they mean the same thing. They don't.",
+     "visual": {"type": "hook", "text": "AI, ML and DL are NOT the same thing"}},
+    {"voice": "Think of them like Russian dolls. Each one lives inside the bigger one.",
+     "visual": {"type": "nested", "heading": "They fit inside each other",
+                "layers": [{"label": "AI", "note": "the big goal"}, {"label": "ML", "note": "learns from data"}, {"label": "DL", "note": "neural networks"}]}},
+    {"voice": "AI is the big goal: any machine that acts smart. Even an old chess bot following hand-written rules counts as AI.",
+     "visual": {"type": "bullets", "heading": "Artificial Intelligence",
+                "items": ["Any machine that acts smart", "Can use hand-written rules", "Example: classic chess bot"]}},
+    {"voice": "Machine learning is AI that learns rules from data instead. Show it thousands of emails, and it learns to spot spam.",
+     "visual": {"type": "flow", "heading": "Machine Learning",
+                "steps": ["Thousands of emails", "Model finds patterns", "Spam or not spam"]}},
+    {"voice": "Deep learning is machine learning with many-layered neural networks. It powers face unlock and ChatGPT.",
+     "visual": {"type": "compare", "heading": "Classic ML vs Deep Learning",
+                "left": {"title": "Classic ML", "items": ["Smaller data", "Humans pick features"]},
+                "right": {"title": "Deep Learning", "items": ["Huge data", "Learns features itself"]}}},
+    {"voice": "So remember: all deep learning is machine learning, and all machine learning is AI. But not the other way around.",
+     "visual": {"type": "takeaway", "text": "All DL is ML. All ML is AI. Not the other way around."}},
+    {"voice": "Day 2 tomorrow: supervised versus unsupervised learning. Follow to learn with me.",
+     "visual": {"type": "cta", "text": "Day 2 tomorrow: Supervised vs Unsupervised", "sub": "Follow to learn AI with me"}}
+  ]
+}

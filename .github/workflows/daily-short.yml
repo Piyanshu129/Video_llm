@@ -1,0 +1,70 @@
+name: Daily AI Short
+
+on:
+  schedule:
+    - cron: "0 */2 * * *"     # every 2 hours: makes a video only if you sent a topic on Telegram
+    - cron: "30 14 * * *"     # 8:00 PM IST: if nothing was made today, uses the next line of topics.txt
+  workflow_dispatch:           # or run it by hand from the GitHub app with a topic
+    inputs:
+      topic:
+        description: "Today's topic (leave empty to use Telegram / topics.txt)"
+        required: false
+
+permissions:
+  contents: write              # to save state.json (day counter) back to the repo
+
+concurrency:
+  group: daily-short
+  cancel-in-progress: false
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install ffmpeg + fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter fonts-dejavu-core
+
+      - run: pip install -r requirements.txt
+
+      - name: Make the short
+        env:
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'gemini' }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          TTS_VOICE: ${{ vars.TTS_VOICE || 'en-IN-PrabhatNeural' }}
+          TTS_RATE: ${{ vars.TTS_RATE || '+8%' }}
+          THEME: ${{ vars.THEME || 'midnight' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "${{ github.event.inputs.topic }}" ]; then
+            python make_short.py --topic "${{ github.event.inputs.topic }}"
+          elif [ "${{ github.event.schedule }}" = "0 */2 * * *" ]; then
+            [ -n "$TELEGRAM_BOT_TOKEN" ] && python make_short.py --no-queue || echo "no Telegram bot set up"
+          else
+            python make_short.py      # evening fallback or manual run: Telegram first, then topics.txt
+          fi
+
+      - name: Keep the video as a downloadable artifact (backup to Telegram)
+        uses: actions/upload-artifact@v4
+        with:
+          name: shorts-${{ github.run_number }}
+          path: output/**/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Save progress
+        run: |
+          git config user.name "autoshorts-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add state.json topics.txt 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "progress: update day counter" && git push)
