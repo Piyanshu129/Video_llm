@@ -33,7 +33,7 @@ PROVIDERS = {
 VISUAL_TYPES = {"hook", "title", "bullets", "nested", "flow", "compare", "formula", "takeaway", "cta"}
 
 SYSTEM_PROMPT = """You are the scriptwriter for a daily YouTube Shorts / Instagram Reels series
-called "Learning AI from Scratch". The creator is relearning AI/ML from the basics and posts
+called "Daily Tensor" (handle @dailytensor), tagline "Learning AI from Scratch". The creator is relearning AI/ML from the basics and posts
 one concept a day. Tone: curious, simple, friendly, "learning in public". Audience: beginners.
 
 Write a 45-60 second explainer (about 120-150 spoken words in total) and return ONLY JSON.
@@ -43,7 +43,7 @@ STRUCTURE (one scene per beat, 6-8 scenes total):
 2. the problem - why this concept exists or why people get confused
 3-5. intuition - ONE everyday analogy, then the visual explanation (diagram scenes)
 6. takeaway  - one memorable sentence
-7. cta       - "Day {next_day} tomorrow: {next_topic}. Follow for more, drop your questions in the comments, and share this with a friend learning AI."
+7. cta       - "Day {next_day} tomorrow: {next_topic}. Follow Daily Tensor for more, drop your questions in the comments, and share this with a friend learning AI."
 
 RULES
 - Each scene's "voice" is 1-3 short spoken sentences; every sentence speakable in one breath.
@@ -70,11 +70,11 @@ OUTPUT JSON SCHEMA
   "title": "short on-screen topic title",
   "cover_text": "2-5 word thumbnail/cover text, punchy",
   "youtube_title": "under 70 chars, curiosity hook + main keyword + 'Day {day}', ends with #Shorts",
-  "youtube_description": "3-5 lines: what you learn, the key idea in one line, 'Day {day} of Learning AI from Scratch', invite to comment, then 3 hashtags",
+  "youtube_description": "3-5 lines: what you learn, the key idea in one line, 'Day {day} of Learning AI from Scratch on Daily Tensor', invite to comment, then 3 hashtags including #DailyTensor",
   "youtube_tags": ["15-20 search keywords/phrases for the YouTube tags box, no # sign"],
-  "youtube_hashtags": ["#Shorts", "... 3-5 total"],
-  "instagram_caption": "hook first line, 3-5 short lines of value, 'Day {day} of Learning AI from Scratch', a question to drive comments, 'Save this for later and share with a friend learning AI'",
-  "instagram_hashtags": ["20 hashtags: mix of big (#ai), medium (#machinelearningtips) and niche (#learnaiwithme)"],
+  "youtube_hashtags": ["#Shorts", "#DailyTensor", "... 3-5 total"],
+  "instagram_caption": "hook first line, 3-5 short lines of value, 'Day {day} of Learning AI from Scratch | Follow @dailytensor', a question to drive comments, 'Save this for later and share with a friend learning AI'",
+  "instagram_hashtags": ["20 hashtags including #dailytensor: mix of big (#ai), medium (#machinelearningtips) and niche (#learnaiwithme)"],
   "pinned_comment": "a question to pin as the first comment to spark discussion",
   "scenes": [ {"voice": "spoken text", "visual": { ...one of the visual types... }} ]
 }"""
@@ -113,17 +113,23 @@ def validate_script(data, required=REQUIRED_KEYS):
     return problems
 
 
-def generate_script(topic, day, next_topic=None, extra=None, retries=3):
-    provider = os.environ.get("LLM_PROVIDER", "gemini").lower()
-    cfg = PROVIDERS[provider]
-    model = os.environ.get("LLM_MODEL", cfg["model"])
-    headers = {"Content-Type": "application/json"}
-    if cfg["key_env"]:
-        key = os.environ.get(cfg["key_env"])
-        if not key:
-            raise SystemExit(f"Set {cfg['key_env']} (free key) or choose another LLM_PROVIDER")
-        headers["Authorization"] = f"Bearer {key}"
+# If the main model is busy (503) or rate-limited (429), try these next, in order.
+GEMINI_FALLBACKS = ["gemini-flash-lite-latest", "gemini-2.5-flash"]
 
+
+def _candidates():
+    """(provider, model) pairs to try: your chosen one first, then backups that have a key set."""
+    provider = os.environ.get("LLM_PROVIDER", "gemini").lower()
+    first = (provider, os.environ.get("LLM_MODEL", PROVIDERS[provider]["model"]))
+    out = [first]
+    if provider == "gemini":
+        out += [("gemini", m) for m in GEMINI_FALLBACKS if m != first[1]]
+    if provider != "groq" and os.environ.get("GROQ_API_KEY"):
+        out.append(("groq", PROVIDERS["groq"]["model"]))
+    return out
+
+
+def generate_script(topic, day, next_topic=None, extra=None, retries=3):
     system = SYSTEM_PROMPT.replace("{day}", str(day)).replace("{next_day}", str(day + 1))
     system = system.replace("{next_topic}", next_topic or "the next concept")
     user = f"Day {day}. Today's topic: {topic}."
@@ -132,27 +138,44 @@ def generate_script(topic, day, next_topic=None, extra=None, retries=3):
     if extra:
         user += ("\n\nADDITIONAL CHANGES REQUESTED BY THE CREATOR (follow these closely; they override the "
                  "style rules above, but still return the same JSON schema and visual types):\n" + extra.strip())
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
     last_err = None
-    for attempt in range(1, retries + 1):
-        body = {"model": model, "messages": messages, "temperature": 0.7,
-                "response_format": {"type": "json_object"}}
-        try:
-            r = requests.post(cfg["url"], headers=headers, json=body, timeout=180)
-            if r.status_code == 429:
-                time.sleep(20 * attempt)
+    for provider, model in _candidates():
+        cfg = PROVIDERS[provider]
+        headers = {"Content-Type": "application/json"}
+        if cfg["key_env"]:
+            key = os.environ.get(cfg["key_env"])
+            if not key:
+                last_err = f"{cfg['key_env']} not set"
                 continue
-            r.raise_for_status()
-            content = r.json()["choices"][0]["message"]["content"]
-            data = _extract_json(content)
-            problems = validate_script(data)
-            if not problems:
-                return data
-            last_err = "; ".join(problems)
-            messages += [{"role": "assistant", "content": content},
-                         {"role": "user", "content": f"Fix these problems and return the full JSON again: {last_err}"}]
-        except (requests.RequestException, ValueError, KeyError) as e:
-            last_err = str(e)
-        print(f"  script attempt {attempt} failed: {last_err}")
-    raise RuntimeError(f"Could not get a valid script: {last_err}")
+            headers["Authorization"] = f"Bearer {key}"
+        print(f"  using {provider} / {model}")
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+
+        for attempt in range(1, retries + 1):
+            body = {"model": model, "messages": messages, "temperature": 0.7,
+                    "response_format": {"type": "json_object"}}
+            try:
+                r = requests.post(cfg["url"], headers=headers, json=body, timeout=180)
+                if r.status_code == 429 or r.status_code >= 500:  # busy / overloaded -> wait, then retry
+                    last_err = f"{r.status_code} {'rate limited' if r.status_code == 429 else 'server busy'}"
+                    if attempt < retries:
+                        wait = 8 * attempt
+                        print(f"  {model}: {last_err}, retrying in {wait}s...")
+                        time.sleep(wait)
+                    continue
+                r.raise_for_status()
+                content = r.json()["choices"][0]["message"]["content"]
+                data = _extract_json(content)
+                problems = validate_script(data)
+                if not problems:
+                    return data
+                last_err = "; ".join(problems)
+                messages += [{"role": "assistant", "content": content},
+                             {"role": "user", "content": f"Fix these problems and return the full JSON again: {last_err}"}]
+            except (requests.RequestException, ValueError, KeyError) as e:
+                last_err = str(e)
+            print(f"  script attempt {attempt} failed: {last_err}")
+        print(f"  {model} did not work, trying the next model...")
+    raise RuntimeError(f"Could not get a valid script from any model: {last_err}. "
+                       "Gemini may be overloaded - wait a few minutes, or add a free GROQ_API_KEY as backup.")
